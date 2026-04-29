@@ -3,131 +3,270 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Rocket Crash TMA</title>
+    <title>Rocket Crash Pro</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
-        body { margin: 0; background: #0f172a; color: white; font-family: sans-serif; overflow: hidden; display: flex; flex-direction: column; align-items: center; height: 100vh; }
-        #game-container { position: relative; width: 100%; max-width: 500px; flex-grow: 1; }
-        canvas { width: 100%; height: 100%; display: block; }
-        .ui { position: absolute; top: 20px; width: 100%; text-align: center; pointer-events: none; }
-        #multiplier { font-size: 3rem; font-weight: bold; text-shadow: 0 0 20px rgba(56, 189, 248, 0.8); }
-        .controls { padding: 20px; background: #1e293b; width: 100%; max-width: 500px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; border-radius: 20px 20px 0 0; }
-        button { padding: 15px; font-size: 1.2rem; border: none; border-radius: 12px; cursor: pointer; font-weight: bold; transition: 0.2s; }
-        #bet-btn { background: #38bdf8; color: #0f172a; }
-        #bet-btn:disabled { background: #475569; color: #94a3b8; }
-        #bet-btn.cashout { background: #22c55e; color: white; }
-        .status { font-size: 0.9rem; color: #94a3b8; text-align: center; }
+        :root {
+            --primary: #38bdf8;
+            --success: #22c55e;
+            --danger: #ef4444;
+            --bg: #020617;
+        }
+
+        body { 
+            margin: 0; 
+            background: var(--bg); 
+            color: white; 
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; 
+            overflow: hidden; 
+            display: flex; 
+            flex-direction: column; 
+            height: 100vh; 
+            -webkit-user-select: none; 
+        }
+
+        /* Верхняя панель с балансом */
+        .header {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 100;
+            background: rgba(30, 41, 59, 0.7);
+            padding: 8px 20px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.1);
+            backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .balance-amount {
+            color: var(--primary);
+            font-weight: bold;
+            font-size: 1.1rem;
+        }
+
+        #game-container { 
+            position: relative; 
+            width: 100%; 
+            flex-grow: 1; 
+            background: radial-gradient(circle at center, #1e293b 0%, #020617 100%);
+        }
+
+        canvas { width: 100%; height: 100%; touch-action: none; }
+
+        .ui { 
+            position: absolute; 
+            top: 25%; 
+            width: 100%; 
+            text-align: center; 
+            pointer-events: none; 
+            z-index: 10; 
+        }
+
+        #multiplier { 
+            font-size: 5rem; 
+            font-weight: 800; 
+            color: white; 
+            text-shadow: 0 0 30px rgba(56, 189, 248, 0.4);
+            margin-bottom: 0;
+        }
+
+        #game-status {
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            font-size: 0.8rem;
+            color: #94a3b8;
+        }
+
+        .controls { 
+            padding: 25px; 
+            background: #0f172a; 
+            display: flex; 
+            flex-direction: column; 
+            border-top: 1px solid #1e293b; 
+            z-index: 20; 
+        }
+
+        button { 
+            padding: 18px; 
+            font-size: 1.3rem; 
+            border: none; 
+            border-radius: 12px; 
+            cursor: pointer; 
+            font-weight: bold; 
+            background: var(--primary); 
+            color: #020617; 
+            transition: all 0.1s;
+            box-shadow: 0 4px 15px rgba(56, 189, 248, 0.2);
+        }
+
+        button:active { transform: scale(0.96); }
+
+        button.cashout { 
+            background: var(--success); 
+            color: white;
+            box-shadow: 0 4px 15px rgba(34, 197, 94, 0.3);
+        }
+
+        .bet-info {
+            text-align: center;
+            font-size: 0.8rem;
+            color: #64748b;
+            margin-top: 10px;
+        }
     </style>
 </head>
 <body>
+
+    <div class="header">
+        <span>💰</span>
+        <div class="balance-amount" id="balance-val">1000</div>
+    </div>
 
     <div id="game-container">
         <canvas id="gameCanvas"></canvas>
         <div class="ui">
             <div id="multiplier">1.00x</div>
-            <div id="game-status">Ожидание взлета...</div>
+            <div id="game-status">Готов к взлету</div>
         </div>
     </div>
 
     <div class="controls">
-        <div class="status" id="balance-info">Баланс: 1000 pts</div>
-        <button id="bet-btn">ВЗЛЕТ</button>
+        <button id="main-btn">ВЗЛЕТ</button>
+        <div class="bet-info">Ставка: 100 pts</div>
     </div>
 
     <script>
         const tg = window.Telegram.WebApp;
         tg.expand();
+        tg.ready();
 
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
         const multDisplay = document.getElementById('multiplier');
         const statusDisplay = document.getElementById('game-status');
-        const betBtn = document.getElementById('bet-btn');
+        const mainBtn = document.getElementById('main-btn');
+        const balanceDisplay = document.getElementById('balance-val');
 
-        let width, height;
-        let multiplier = 1.0;
-        let isFlying = false;
-        let crashPoint = 0;
-        let startTime = 0;
-        let particles = [];
+        let width, height, multiplier = 1.0, isFlying = false;
+        let balance = 1000, currentBet = 100;
+        let crashPoint, startTime;
 
         function resize() {
-            width = canvas.width = canvas.clientWidth;
-            height = canvas.height = canvas.clientHeight;
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = canvas.offsetHeight;
         }
         window.addEventListener('resize', resize);
         resize();
 
-        function startNewRound() {
+        function drawGrid(offset) {
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < width; i += 40) {
+                ctx.beginPath();
+                ctx.moveTo(i, 0);
+                ctx.lineTo(i, height);
+                ctx.stroke();
+            }
+            for (let i = 0; i < height; i += 40) {
+                ctx.beginPath();
+                ctx.moveTo(0, i + (offset % 40));
+                ctx.lineTo(width, i + (offset % 40));
+                ctx.stroke();
+            }
+        }
+
+        function startRound() {
+            if (balance < currentBet) {
+                statusDisplay.innerText = "Недостаточно баллов!";
+                return;
+            }
+            
+            balance -= currentBet;
+            updateBalance();
+            
             multiplier = 1.0;
-            // Логика краша (в реальном приложении это делает сервер!)
-            crashPoint = Math.random() < 0.1 ? 1.0 : (Math.random() * 5 + 1).toFixed(2);
+            crashPoint = (1 + Math.random() * 4 + Math.random() * Math.random() * 10).toFixed(2);
             isFlying = true;
             startTime = Date.now();
-            betBtn.innerText = "ЗАБРАТЬ";
-            betBtn.classList.add('cashout');
-            statusDisplay.innerText = "Ракетка летит!";
-            animate();
+            
+            mainBtn.innerText = "ЗАБРАТЬ";
+            mainBtn.classList.add('cashout');
+            statusDisplay.innerText = "Ракета в полете";
+            multDisplay.style.color = "white";
+            
+            update();
         }
 
         function cashOut() {
             if (!isFlying) return;
             isFlying = false;
-            statusDisplay.innerText = Вы забрали: ${multiplier.toFixed(2)}x!;
-            resetUI();
+            
+            const win = Math.floor(currentBet * multiplier);
+            balance += win;
+            updateBalance();
+            
+            statusDisplay.innerText = Победа! +${win};
+            resetButton();
         }
 
-        function resetUI() {
-            betBtn.innerText = "ВЗЛЕТ";
-            betBtn.classList.remove('cashout');
-            betBtn.disabled = true;
-            setTimeout(() => { betBtn.disabled = false; }, 2000);
+        function resetButton() {
+            mainBtn.innerText = "ВЗЛЕТ";
+            mainBtn.classList.remove('cashout');
         }
 
-        function drawRocket(x, y) {
-            ctx.fillStyle = '#38bdf8';
-            ctx.beginPath();
-            ctx.moveTo(x, y);
-            ctx.lineTo(x - 20, y + 40);
-            ctx.lineTo(x + 20, y + 40);
-            ctx.fill();
-            // Огонь
-            ctx.fillStyle = Math.random() > 0.5 ? '#f59e0b' : '#ef4444';
-            ctx.fillRect(x - 5, y + 40, 10, 15);
+        function updateBalance() {
+            balanceDisplay.innerText = Math.floor(balance);
         }
 
-        function animate() {
+        function update() {
             if (!isFlying) return;
 
             const elapsed = (Date.now() - startTime) / 1000;
-            multiplier = Math.pow(1.1, elapsed * 2); // Плавный рост
+            multiplier = Math.pow(1.07, elapsed * 5); 
 
             if (multiplier >= crashPoint) {
                 isFlying = false;
-                statusDisplay.innerText = КРАШ! ${multiplier.toFixed(2)}x;
-                multDisplay.style.color = '#ef4444';
-                resetUI();
+                statusDisplay.innerText = "КРАШ! РАКЕТА ВЗОРВАЛАСЬ";
+                multDisplay.style.color = "var(--danger)";
+                resetButton();
                 return;
             }
 
-            ctx.clearRect(0, 0, width, height);
-            
             multDisplay.innerText = multiplier.toFixed(2) + 'x';
-            multDisplay.style.color = '#38bdf8';
 
-            // Рисуем траекторию и ракету
-            const posX = 50 + (multiplier * 20);
-            const posY = height - 50 - (multiplier * 30);
+            ctx.clearRect(0, 0, width, height);
+            drawGrid(elapsed * 50);
             
-            drawRocket(posX % (width - 40), Math.max(50, posY % height));
+            // Рисуем "ракету"
+            const x = width / 2;
+            const y = height - 100 - (Math.sin(elapsed * 2) * 20); // Плавное парение
+            
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = 'var(--primary)';
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            ctx.lineTo(x-20, y+40);
+            ctx.lineTo(x+20, y+40);
+            ctx.fill();
+            ctx.shadowBlur = 0;
 
-            requestAnimationFrame(animate);
+            requestAnimationFrame(update);
         }
 
-        betBtn.onclick = () => {
-            if (!isFlying) startNewRound();
+        const handleAction = (e) => {
+            e.preventDefault();
+            if (!isFlying) startRound();
             else cashOut();
         };
+
+        mainBtn.addEventListener('touchstart', handleAction);
+        mainBtn.addEventListener('click', handleAction);
+
     </script>
 </body>
 </html>
